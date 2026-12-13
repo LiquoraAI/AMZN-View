@@ -16,7 +16,7 @@ import org.json.*;
 public class Home extends Activity {
  static final int BG=0xff060a11,BLUE=0xff3ac5ff,TEXT=0xfff7faff,SUB=0xffbbc8d8;
  final String[] nav={"首页","电影","电视剧","我的片单","搜索","字幕"};
- final String[] langs={"en","zh","off"},labels={"English CC","简体中文","关闭"};
+ final String[] langs={"en","zh","off"},labels={"English CC","简中优先","关闭"};
  final ExecutorService api=Executors.newSingleThreadExecutor(),pics=Executors.newFixedThreadPool(3),slow=Executors.newSingleThreadExecutor();
  final ArrayDeque<Screen> history=new ArrayDeque<>();
  final Handler ui=new Handler(Looper.getMainLooper());
@@ -40,7 +40,7 @@ public class Home extends Activity {
  }
  public void onCreate(Bundle b){
     super.onCreate(b);
-    prefs=getSharedPreferences("prefs",0);language=prefs.getInt("language",0);
+    prefs=getSharedPreferences("prefs",0);language=prefs.getInt("subtitleV2",1);
     covers=new Covers(getCacheDir());
     try(BufferedReader r=new BufferedReader(new InputStreamReader(getAssets().open("key")))){key=r.readLine();}
     catch(Exception e){finish();return;}
@@ -142,7 +142,7 @@ public class Home extends Activity {
  }
  void openTab(int t){
    if(t==4){search();return;}
-   if(t==5){language=(language+1)%3;prefs.edit().putInt("language",language).apply();stage.invalidate();return;}
+   if(t==5){language=(language+1)%3;prefs.edit().putInt("subtitleV2",language).apply();stage.invalidate();return;}
    pendingChoice="";history.clear();tab=t;menu=-1;screen=new Screen();
    int token=++epoch;loading=true;working=false;status="正在更新片库";
    String[] cachedLabels=prefs.getString("labels"+t,t==0?"热门推荐":"").split("\n");

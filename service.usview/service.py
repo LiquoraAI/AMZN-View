@@ -3,7 +3,8 @@ from ending import Ending
 import xbmcgui
 import xbmc, os, json, secrets, threading, time, urllib.parse as url
 from http.server import HTTPServer,BaseHTTPRequestHandler
-from audio import english
+from audio import select_audio
+from tracks import subtitle
 BASE='plugin://plugin.video.amazon-test/'
 key=open(os.path.join(os.path.dirname(__file__),'key')).read().strip()
 def rpc(method,**params):
@@ -14,10 +15,10 @@ def choose(lang):
     sub=rpc('Player.GetProperties',playerid=1,properties=['subtitles'])['subtitles']
     if lang=='off': sel='off'
     else:
-        candidates=[s for s in sub if s.get('language','').lower().startswith(('zh','chi','cmn') if lang=='zh' else ('en',)) and not s.get('isforced') and 'forced' not in s['name'].lower()]
-        if not candidates:return False
-        sel=max(candidates,key=lambda s:('cc' if lang=='en' else 'hans') in s['name'].lower())['index']
-    rpc('Player.SetSubtitle',playerid=1,subtitle=sel,enable=lang!='off')
+        track=subtitle(sub,lang) or subtitle(sub,'en')
+        if not track and not sub:return False
+        sel=track['index'] if track else 'off'
+    rpc('Player.SetSubtitle',playerid=1,subtitle=sel,enable=sel!='off')
     return True
 import xbmcvfs, shutil
 def mapping(enable):
@@ -28,7 +29,7 @@ def mapping(enable):
     xbmc.executebuiltin('Action(ReloadKeymaps)')
 mapping(False)
 pending=0
-lang='en'
+lang='zh'
 active=False
 player=xbmc.Player()
 curtain=None
@@ -101,7 +102,7 @@ def poll():
         if not active:
             active=True
             mapping(True)
-        if pending and english() and choose(lang):
+        if pending and select_audio() and choose(lang):
             pending=0
         was_near=ending.near
         action=ending.tick(player.getTime(),player.getTotalTime(),now,
@@ -128,6 +129,8 @@ def request(data):
             return dict(state=row[1])
         return dict(state='')
     if op=='ping':return dict(ready=True)
+    if op=='tracks':
+        return rpc('Player.GetProperties',playerid=1,properties=['audiostreams','subtitles','currentaudiostream','currentsubtitle','subtitleenabled'])
     if op=='transition':
         return dict(mask=curtain is not None,fullscreen=bool(xbmc.getCondVisibility('Window.IsActive(fullscreenvideo)')),
                     video=player.isPlayingVideo(),seconds=int(player.getTime()) if player.isPlayingVideo() else 0)
