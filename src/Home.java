@@ -138,13 +138,13 @@ public class Home extends Activity {
           URLConnection c=u.openConnection();c.setReadTimeout(9000);c.setConnectTimeout(6000);
           BitmapFactory.Options opt=new BitmapFactory.Options();opt.inPreferredConfig=Bitmap.Config.RGB_565;
           try(InputStream in=c.getInputStream()){b=BitmapFactory.decodeStream(in,null,opt);}
-          if(b==null)return;
+          if(b==null)throw new IOException();
           if(b.getWidth()>850)b=Bitmap.createScaledBitmap(b,850,Math.max(1,b.getHeight()*850/b.getWidth()),true);
           images.put(url,b);
        }
        Bitmap result=b;
        runOnUiThread(()->{if(gen==g){art.setImageBitmap(result);if(card.isFocused())hero.setImageBitmap(result);}});
-    }catch(Exception ignored){}});
+    }catch(Exception ignored){runOnUiThread(()->{if(g==gen)art.setTag(url);});}});
  }
  void preview(JSONObject item,ImageView art,View card,int g){
    card.postDelayed(()->{
@@ -182,10 +182,18 @@ public class Home extends Activity {
        card.addView(art,d(270),d(152));card.addView(caption,d(270),d(41));
        String url=item.optString("preview",item.optString("image"));
        boolean empty=!url.startsWith("https://");
-       if(!empty)image(url,art,card,g);
+       if(!empty)art.setTag(url);
        card.setOnFocusChangeListener((v,f)->{
           card.setBackground(box(f?0xff16434b:0xff132438,f?MINT:0));
-          if(f){p.pos=index;title.setText(name);String info=clean(item.optString("plot"));
+          if(f){
+             // Load the visible strip plus a small buffer on either side.
+             for(int n=Math.max(0,index-5);n<Math.min(rail.getChildCount(),index+6);n++){
+                LinearLayout cell=(LinearLayout)rail.getChildAt(n);
+                ImageView thumb=(ImageView)cell.getChildAt(0);
+                Object next=thumb.getTag();
+                if(next instanceof String){thumb.setTag(null);image((String)next,thumb,cell,g);}
+             }
+             p.pos=index;title.setText(name);String info=clean(item.optString("plot"));
              if(info.isEmpty()&&folder)info=stack.isEmpty()?"按确定键进入分类，浏览片库。":"按确定键查看节目列表。";
              desc.setText(item.optString("summary",info));
              if(empty&&folder&&!stack.isEmpty())preview(item,art,card,g);
