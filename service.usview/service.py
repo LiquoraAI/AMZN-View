@@ -1,3 +1,4 @@
+import xbmcgui
 import xbmc, os, json, secrets, threading, time, urllib.parse as url
 from http.server import HTTPServer,BaseHTTPRequestHandler
 from audio import english
@@ -28,8 +29,33 @@ pending=0
 lang='en'
 active=False
 player=xbmc.Player()
+curtain=None
+until=0
+def hide():
+    global curtain
+    if curtain:
+        curtain.close()
+        curtain=None
+
+def prepare():
+    global curtain,until
+    hide()
+    window=xbmcgui.WindowDialog()
+    image=os.path.join(os.path.dirname(__file__),'navy.png')
+    window.addControl(xbmcgui.ControlImage(0,0,1280,720,image))
+    window.addControl(xbmcgui.ControlLabel(0,282,1280,80,'US  view','font45','FF52C7FF',alignment=6))
+    window.addControl(xbmcgui.ControlLabel(0,378,1280,54,'Preparing video...','font16','FFFFFFFF',alignment=6))
+    until=time.monotonic()+50
+    curtain=window
+    window.show()
+
 def poll():
     global pending,active
+    if curtain and (time.monotonic()>until or
+                    (player.isPlayingVideo() and xbmc.getCondVisibility('Window.IsActive(fullscreenvideo)')) or any(
+        xbmc.getCondVisibility('Window.IsActive('+name+')') for name in
+        ('yesnodialog','okdialog','selectdialog','virtualkeyboard','numericinput','contextmenu'))):
+        hide()
     if pending and time.monotonic()>pending:pending=0
     if not (pending or active):return
     if player.isPlayingVideo():
@@ -50,6 +76,12 @@ def request(data):
     global pending,lang
     op=data['op']
     if op=='ping':return dict(ready=True)
+    if op=='transition':
+        return dict(mask=curtain is not None,fullscreen=bool(xbmc.getCondVisibility('Window.IsActive(fullscreenvideo)')),
+                    video=player.isPlayingVideo(),seconds=int(player.getTime()) if player.isPlayingVideo() else 0)
+    if op=='prepare' and data.get('id') in items and not items[data['id']][1]:
+        prepare()
+        return {}
     if op=='return':
         xbmc.executebuiltin('StartAndroidActivity(tv.local.usview)')
         return {}
@@ -74,7 +106,7 @@ def request(data):
         folder=mode!='PlayVideo'
         items[k]=(p,folder)
         art=it.get('art',{})
-        img=art.get('thumb') or art.get('poster') or it.get('thumbnail','')
+        img=art.get('thumb') or art.get('poster') or it.get('thumbnail','') or art.get('fanart','')
         if img.startswith('image://'):img=url.unquote(img[8:].rstrip('/'))
         out.append(dict(id=k,title=it['label'],folder=folder,plot=it.get('plot',''),image=img,duration=it.get('duration',0)))
     return dict(items=out)
