@@ -1,0 +1,69 @@
+# US View 1.0
+
+面向电视遥控器的 Prime Video 选片界面，包名为 `tv.local.usview`。Android 客户端负责海报、搜索和选集，同一台电视上的 Kodi 负责登录和播放。独立开发，与 Amazon 和 Kodi 项目无隶属关系。需要本人有权使用的账号及相应地区的观看权限。仓库不含节目、账号、授权数据或 DRM 组件。
+
+## 先在电视上准备 Kodi
+
+测试环境是 Android 9（API 28、32 位 ARM）。使用支持相应 DRM 的设备。即便具备 Widevine L1，也无法保证每部节目都能播放或达到特定清晰度。
+
+1. 安装 [Kodi for Android](https://kodi.tv/download/android/)，首次运行并完成权限设置。测试版本为 Kodi 21.3 Omega，包名为 `org.xbmc.kodi`，使用默认用户配置。
+2. 在 Kodi 插件库中安装并启用 InputStream Adaptive，测试版本为 21.5.25。二进制插件需与 Kodi 版本和 CPU 架构匹配。
+3. 按 [Sandmann79 的上游说明](https://github.com/Sandmann79/xbmc) 安装 Python 3 插件库及 Amazon VOD。测试使用 [1.2.5 beta1 的源码快照](https://github.com/Sandmann79/xbmc/tree/591d265c0f49ab5d14404e5e5687e37e8d1f30b1/plugin.video.amazon-test)。插件库里的稳定版可能不同。需要复现该版本时，从对应提交取出整个 `plugin.video.amazon-test` 文件夹，把它作为 ZIP 唯一顶层目录，在 Kodi 的 Install from zip file 中选择这个包。安装第三方插件前请审查来源。
+4. 让 Kodi 解析 [插件声明的依赖](https://github.com/Sandmann79/xbmc/blob/591d265c0f49ab5d14404e5e5687e37e8d1f30b1/plugin.video.amazon-test/addon.xml)，包括 BeautifulSoup4、MechanicalSoup、PyXBMCt、InputStream Helper、Requests、PyAutoGUI 和 AmazonCaptcha。下游还可能用到 Pillow、six 和 SoupSieve。不要在 Mac 的系统 Python 里安装这些模块来替代电视端依赖。
+5. 在 Amazon VOD 设置中选择 Android 数据源，使用 InputStream 播放。在 Connection 中登录，优先用浏览器在 Amazon 官方域名完成验证。先在 Kodi 内搜索并试播一集，再部署 US View。插件登录回调链接可能包含一次性授权码，不要分享或提交到 issue。
+
+## 遥控器与界面
+
+打开 US View 会自动唤起 Kodi，并搜索 Clarkson's Farm。初次加载时可能短暂显示 Kodi。顶部有首页、搜索、农场和字幕偏好。输入英文片名搜索，左右选片，确定进入或播放，返回上一级。停止播放后回到选片页。冷启动和搜索耗时取决于电视和网络。
+
+默认优先英语原声和英文 CC。全屏播放时关闭控制栏后按方向上，在英文、简体中文和关闭字幕之间循环。缺失的语言会跳过。播放时切换只影响本次观看，顶部按钮保存下次的字幕偏好。字幕字体由 Kodi 管理。
+
+## 代码导读
+
+| 文件 | 职责 |
+| --- | --- |
+| [Home.java](src/Home.java) | 原生电视界面、海报、搜索、唤起 Kodi 和本地通信 |
+| [service.py](service.usview/service.py) | 在 Kodi 进程中调用 JSON-RPC，处理目录、播放和返回 |
+| [audio.py](service.usview/audio.py) | 选择英语言轨，过滤口述和对白增强版本 |
+| [toggle.py](service.usview/toggle.py) 与 [keys.xml](service.usview/keys.xml) | 字幕切换及播放期间的遥控器映射 |
+| [deploy-service.sh](deploy-service.sh) | 部署配套服务，使用临时 F10 键位执行 enable.py 后移除临时文件 |
+
+客户端只使用 Android 平台库。Kodi 内的 Python 服务只监听电视本机 `127.0.0.1:38476`，无需开启 Kodi 的网络遥控或向局域网开放端口。请求使用本地生成的配对值，影片以当前会话内的临时 ID 选择。能读取 APK 或 Kodi 文件的本机应用也可能取得配对值。请仅在可信设备上安装，不要分发个人构建的 APK。
+
+## 从源码构建
+
+使用 macOS 和 JDK 17。脚本使用 macOS 版 AAPT2，默认查找 Homebrew 的 openjdk@17，也会查找 PATH。准备 bash、curl、zip、unzip、openssl、shasum 和 Android Platform Tools 的 adb。无需 Android Studio 或 Gradle。
+
+[依赖清单](buildtools/dependencies.lock) 逐项记录 SHA-256、文件名和下载地址。[下载脚本](buildtools/fetch) 校验文件后提取 Android API 35 的 android.jar 和 AAPT2 8.7.3。编译使用 javac、R8/D8 8.7.18 和 apksig 8.7.3。应用最低 API 28，目标 API 34。
+
+
+```sh
+git clone https://github.com/LiquoraAI/US-View.git
+cd US-View
+bash buildtools/fetch
+bash build.sh
+```
+
+构建完成后脚本验证 APK 签名并输出 SHA-256。第一次构建生成独立的 signing.p12 和 signing.pass。请私下备份，后续覆盖安装需沿用原签名。可用 SIGNING_DIR 指定已有签名目录，若存在 .signing-dir 则优先使用其中的路径。请勿上传签名、密码或个人设备设置。
+
+## 安装与验证
+
+电视开启 ADB 调试，在电视端确认授权。下面的命令在项目根目录运行。先将 TV 改成自己的设备地址，USB 连接可跳过 adb connect 并使用设备序列号。
+
+```sh
+TV='电视地址:5555'
+adb connect "$TV"
+adb devices
+export ANDROID_SERIAL="$TV"
+adb install -r USView.apk
+bash deploy-service.sh
+adb shell am start -n tv.local.usview/.Home
+adb disconnect "$TV"
+```
+
+**部署脚本会停止并重启 Kodi，中断当前播放。** 它需要 ADB 能写入默认 Kodi 目录 `/sdcard/Android/data/org.xbmc.kodi/files/.kodi`。部分新版 Android 会限制访问，遇到拒绝时请停止部署。首次构建产生 local/key，APK 和服务必须使用同一份。重新生成后需要同时更新两端。
+
+- 验收时先关闭 Kodi，再打开 US View，确认海报出现、能进入剧集、播放、切换字幕和停止返回。
+- 若无法连接，在 Kodi 的 My add-ons → Services 中检查 US View 是否启用。启动较慢时临时按键可能未生效，可以手动启用。确认两端配对值一致，不要把配对值打印到日志。
+- 如果 Kodi 重启后旧的节目卡片打不开，重新搜索以获取新的会话 ID。若直接在 Kodi 中也无法播放，请先检查账号授权、数据源和 InputStream Adaptive。
+- 卸载前停止播放，在 Kodi 中停用 US View 服务，移除该插件和 Android 客户端。异常退出若遗留快捷键，可清理 Kodi 用户目录下的 keymaps/usview_cc.xml 并重启 Kodi。

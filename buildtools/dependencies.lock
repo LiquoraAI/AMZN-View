@@ -1,0 +1,4 @@
+0988cacad01b38a18a47bac14a0695f246bc76c1b06c0eeb8eb0dc825ab0c8e0 android.zip https://dl.google.com/android/repository/platform-35_r02.zip
+8cfca8d3fcb8ad45cf46e3780cdd4a64cb38c70ca45b442655de9f3e7d19efc1 aapt.jar https://dl.google.com/dl/android/maven2/com/android/tools/build/aapt2/8.7.3-12006047/aapt2-8.7.3-12006047-osx.jar
+c070ed1394629d74641aa0906f60b2ffa1ee77e6366a1f93437f59717b1aeb89 sig.jar https://dl.google.com/dl/android/maven2/com/android/tools/build/apksig/8.7.3/apksig-8.7.3.jar
+58366f77067207c39a17d469de7b05701d2877212a9c55201bcb0af43e59e903 r8.jar https://dl.google.com/dl/android/maven2/com/android/tools/r8/8.7.18/r8-8.7.18.jar
