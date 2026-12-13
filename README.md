@@ -1,6 +1,6 @@
 # AMZN View 2.3
 
-[**在 Android 电视上试用**](#先在电视上准备-kodi)　·　[反馈问题](https://github.com/LiquoraAI/US-View/issues/new)
+[**在 Android 电视上试用**](#先在电视上准备-kodi)　·　[反馈问题](https://github.com/LiquoraAI/AMZN-View/issues/new)
 
 面向电视遥控器的 Prime Video 选片界面，包名为 `tv.local.usview`。Android 客户端负责海报、搜索和选集，同一台电视上的 Kodi 负责登录和播放。独立开发，与 Amazon 和 Kodi 项目无隶属关系。需要本人有权使用的账号及相应地区的观看权限。仓库不含节目、账号、授权数据或 DRM 组件。
 
@@ -54,8 +54,8 @@
 
 
 ```sh
-git clone https://github.com/LiquoraAI/US-View.git
-cd US-View
+git clone https://github.com/LiquoraAI/AMZN-View.git
+cd AMZN-View
 bash buildtools/fetch
 bash build.sh
 ```
