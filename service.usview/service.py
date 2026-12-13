@@ -1,3 +1,5 @@
+import sqlite3, hashlib
+from ending import Ending
 import xbmcgui
 import xbmc, os, json, secrets, threading, time, urllib.parse as url
 from http.server import HTTPServer,BaseHTTPRequestHandler
@@ -49,37 +51,87 @@ def prepare():
     curtain=window
     window.show()
 
+# Keep only plugin catalogue references, never signed media or license URLs.
+store=xbmcvfs.translatePath('special://profile/addon_data/service.usview/')
+os.makedirs(store,exist_ok=True)
+db=sqlite3.connect(os.path.join(store,'catalog.db'))
+db.execute('CREATE TABLE IF NOT EXISTS catalog (id TEXT PRIMARY KEY, path TEXT, folder INTEGER, stamp INTEGER)')
+db.execute('CREATE TABLE IF NOT EXISTS handoff (slot INTEGER PRIMARY KEY, item TEXT, state TEXT, stamp INTEGER)')
+def remember(state):
+    with db:
+        db.execute('INSERT OR REPLACE INTO handoff VALUES(1,?,?,?)',(current,state,int(time.time())))
+def lookup(k):
+    row=db.execute('SELECT path,folder FROM catalog WHERE id=?',(k,)).fetchone()
+    if not row or not row[0].startswith(BASE):raise ValueError('expired')
+    return row
+def save(path,folder):
+    k=hashlib.sha256((key+path).encode()).hexdigest()[:32]
+    db.execute('INSERT OR REPLACE INTO catalog VALUES(?,?,?,?)',(k,path,int(folder),int(time.time())))
+    return k
+current=''
+next_title=''
+ending=Ending()
+result=''
+def finish():
+    global active,pending,current
+    active=False
+    pending=0
+    hide()
+    mapping(False)
+    remember(result or ('ended' if ending.near else 'stopped'))
+    current=''
+    xbmc.executebuiltin('StartAndroidActivity(tv.local.usview)')
+
 def poll():
-    global pending,active
-    if curtain and (time.monotonic()>until or
+    global pending,active,result
+    now=time.monotonic()
+    if curtain and (now>until or
                     (player.isPlayingVideo() and xbmc.getCondVisibility('Window.IsActive(fullscreenvideo)')) or any(
         xbmc.getCondVisibility('Window.IsActive('+name+')') for name in
         ('yesnodialog','okdialog','selectdialog','virtualkeyboard','numericinput','contextmenu'))):
         hide()
-    if pending and time.monotonic()>pending:pending=0
+    if pending and now>pending:
+        pending=0
+        if not active:
+            result='failed'
+            finish()
+            return
     if not (pending or active):return
     if player.isPlayingVideo():
-        if pending:
-            if not active:
-                active=True
-                mapping(True)
-            if english() and choose(lang):
-                pending=0
-                xbmc.log('USView subtitle '+lang,xbmc.LOGINFO)
+        if not active:
+            active=True
+            mapping(True)
+        if pending and english() and choose(lang):
+            pending=0
+        was_near=ending.near
+        action=ending.tick(player.getTime(),player.getTotalTime(),now,
+                           xbmc.getCondVisibility('Player.Paused'),bool(next_title))
+        if was_near!=ending.near:remember('near' if ending.near else 'playing')
+        if action=='offer':
+            if xbmcgui.Dialog().yesno('US View  |  Up next',next_title,
+                                     nolabel='Keep watching',yeslabel='Play next',autoclose=10000)==1:
+                result='next'
+                ending.stopping=True
+                player.stop()
+        elif action=='finish':
+            result='ended'
+            player.stop()
     elif active:
-        pending=0
-        active=False
-        mapping(False)
-        xbmc.executebuiltin('StartAndroidActivity(tv.local.usview)')
-items={}
+        finish()
+
 def request(data):
-    global pending,lang
+    global pending,lang,current,next_title,ending,result
     op=data['op']
+    if op=='outcome':
+        row=db.execute('SELECT item,state,stamp FROM handoff WHERE slot=1').fetchone()
+        if row and row[0]==data.get('id') and time.time()-row[2]<7200 and not active and not pending:
+            return dict(state=row[1])
+        return dict(state='')
     if op=='ping':return dict(ready=True)
     if op=='transition':
         return dict(mask=curtain is not None,fullscreen=bool(xbmc.getCondVisibility('Window.IsActive(fullscreenvideo)')),
                     video=player.isPlayingVideo(),seconds=int(player.getTime()) if player.isPlayingVideo() else 0)
-    if op=='prepare' and data.get('id') in items and not items[data['id']][1]:
+    if op=='prepare' and not lookup(data['id'])[1]:
         prepare()
         return {}
     if op=='return':
@@ -88,8 +140,14 @@ def request(data):
     if op=='search': path=BASE+'?mode=Search&searchstring='+url.quote_plus(data['q'][:90])
     elif op=='home':path=BASE
     else:
-        path,folder=items[data['id']]
+        path,folder=lookup(data['id'])
         if op=='play' and not folder:
+            if active or pending:raise ValueError('busy')
+            current=data['id']
+            next_title=data.get('next','')[:140]
+            ending=Ending()
+            result=''
+            remember('playing')
             lang=data['lang']
             pending=time.monotonic()+90
             rpc('Player.Open',item=dict(file=path))
@@ -102,13 +160,14 @@ def request(data):
         if not p.startswith(BASE):continue
         mode=url.parse_qs(url.urlparse(p).query).get('mode',[''])[0]
         if mode not in ('getPage','PlayVideo'):continue
-        k=secrets.token_hex(12)
         folder=mode!='PlayVideo'
-        items[k]=(p,folder)
+        k=save(p,folder)
         art=it.get('art',{})
         img=art.get('thumb') or art.get('poster') or it.get('thumbnail','') or art.get('fanart','')
         if img.startswith('image://'):img=url.unquote(img[8:].rstrip('/'))
         out.append(dict(id=k,title=it['label'],folder=folder,plot=it.get('plot',''),image=img,duration=it.get('duration',0)))
+    db.execute('DELETE FROM catalog WHERE stamp < ?', (int(time.time())-30*86400,))
+    db.commit()
     return dict(items=out)
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):pass

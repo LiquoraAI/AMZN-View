@@ -46,7 +46,7 @@ public class Home extends Activity {
     catch(Exception e){finish();return;}
     stage=new Stage();setContentView(stage);openTab(0);
  }
- public void onResume(){super.onResume();visible=true;if(stage!=null)update();}
+ public void onResume(){super.onResume();visible=true;if(stage!=null){update();checkReturn();}}
  public void onPause(){visible=false;super.onPause();}
  public void onDestroy(){closed=true;epoch++;ui.removeCallbacksAndMessages(null);api.shutdownNow();pics.shutdownNow();slow.shutdownNow();super.onDestroy();}
  void search(){
@@ -225,26 +225,68 @@ public class Home extends Activity {
        break;
     }
  }
- boolean opening;
+ boolean opening,checking;
+ String launched="";
+ int episode(JSONObject x){
+   String title=name(x);
+   if(!title.matches("[0-9]{1,4}[.] +.+")||x.optBoolean("folder"))return -1;
+   return Integer.parseInt(title.substring(0,title.indexOf('.')));
+ }
+ JSONObject upcoming(){
+   Row r=screen.current();
+   if(r==null||!screen.parent.matches("(?i)Season [0-9]+.*"))return null;
+   JSONObject n=r.data.optJSONObject(r.pos+1);
+   int a=episode(r.selected());
+   return a>0&&episode(n)==a+1?n:null;
+ }
+ void checkReturn(){
+   if(opening||checking||launched.isEmpty()||closed||!visible)return;
+   checking=true;
+   String id=launched;
+   int token=epoch;
+   api.execute(()->{
+     String value="";
+     try{
+       ready();
+       value=call(new JSONObject().put("op","outcome").put("id",id)).optString("state");
+     }catch(Exception ignored){}
+     String state=value;
+     ui.post(()->{
+       checking=false;
+       if(closed||token!=epoch||state.isEmpty())return;
+       launched="";
+       Row r=screen.current();
+       if(r==null||r.selected()==null||!id.equals(r.selected().optString("id")))return;
+       JSONObject n=upcoming();
+       if(n!=null&&(state.equals("next")||state.equals("ended")||state.equals("near"))){
+         r.pos++;
+         status="下一集已选中，按确定播放";
+         if(state.equals("next")&&visible)enter("play",n.optString("id"),name(n));
+       }else if(state.equals("failed")||state.equals("playing"))status="播放中断，按确定重试";
+       update();
+     });
+   });
+ }
  String pendingChoice="";
  void query(String q){enter("search",q,"搜索 · "+q);}
  void enter(String op,String id,String label){
     int token=++epoch;working=false;loading=true;status="正在打开  "+label;
     Screen parent=screen;
-    boolean play=op.equals("play");opening=play;stage.invalidate();
+    boolean play=op.equals("play");opening=play;launched="";stage.invalidate();
+    String next=play?name(upcoming()):"";
     api.execute(()->{
      try{
        if(token!=epoch)return;
        ready();
        if(token!=epoch)return;
        if(play){
-         try{call(new JSONObject().put("op","prepare").put("id",id));}catch(Exception ignored){}
+         call(new JSONObject().put("op","prepare").put("id",id));
          if(token!=epoch||closed)return;
          runOnUiThread(this::kodi);
          // Android TV needs Kodi's foreground video surface before Player.Open.
          Thread.sleep(1150);
-         call(new JSONObject().put("op","play").put("id",id).put("lang",langs[language]));
-         ui.post(()->{if(token==epoch&&!closed){loading=false;opening=false;status="";stage.invalidate();}});
+         call(new JSONObject().put("op","play").put("id",id).put("next",next).put("lang",langs[language]));
+         ui.post(()->{if(token==epoch&&!closed){loading=false;opening=false;launched=id;status="";stage.invalidate();checkReturn();}});
          return;
        }
        JSONArray a=request(op,id);
