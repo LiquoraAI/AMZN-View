@@ -46,7 +46,7 @@ def prepare():
     window=xbmcgui.WindowDialog()
     image=os.path.join(os.path.dirname(__file__),'navy.png')
     window.addControl(xbmcgui.ControlImage(0,0,1280,720,image))
-    window.addControl(xbmcgui.ControlLabel(0,282,1280,80,'US  view','font45','FF52C7FF',alignment=6))
+    window.addControl(xbmcgui.ControlLabel(0,282,1280,80,'AMZN View','font45','FF52C7FF',alignment=6))
     window.addControl(xbmcgui.ControlLabel(0,378,1280,54,'Preparing video...','font16','FFFFFFFF',alignment=6))
     until=time.monotonic()+50
     curtain=window
@@ -109,7 +109,7 @@ def poll():
                            xbmc.getCondVisibility('Player.Paused'),bool(next_title))
         if was_near!=ending.near:remember('near' if ending.near else 'playing')
         if action=='offer':
-            if xbmcgui.Dialog().yesno('US View  |  Up next',next_title,
+            if xbmcgui.Dialog().yesno('AMZN View  |  Up next',next_title,
                                      nolabel='Keep watching',yeslabel='Play next',autoclose=10000)==1:
                 result='next'
                 ending.stopping=True

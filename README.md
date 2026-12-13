@@ -1,14 +1,14 @@
-# US View 2.2
+# AMZN View 2.3
 
 [**在 Android 电视上试用**](#先在电视上准备-kodi)　·　[反馈问题](https://github.com/LiquoraAI/US-View/issues/new)
 
 面向电视遥控器的 Prime Video 选片界面，包名为 `tv.local.usview`。Android 客户端负责海报、搜索和选集，同一台电视上的 Kodi 负责登录和播放。独立开发，与 Amazon 和 Kodi 项目无隶属关系。需要本人有权使用的账号及相应地区的观看权限。仓库不含节目、账号、授权数据或 DRM 组件。
 
-![US View 搜索结果，遥控器焦点停在 Clarkson’s Farm](docs/screenshots/home.png)
+![AMZN View 搜索结果，遥控器焦点停在 Clarkson’s Farm](docs/screenshots/home.png)
 
 选中剧集后，用左右键浏览每一集的简介，按确定键播放。
 
-![US View 第一季选集页与字幕偏好](docs/screenshots/episodes.png)
+![AMZN View 第一季选集页与字幕偏好](docs/screenshots/episodes.png)
 
 ## 先在电视上准备 Kodi
 
@@ -18,15 +18,15 @@
 2. 在 Kodi 插件库中安装并启用 InputStream Adaptive，测试版本为 21.5.25。二进制插件需与 Kodi 版本和 CPU 架构匹配。
 3. 按 [Sandmann79 的上游说明](https://github.com/Sandmann79/xbmc) 安装 Python 3 插件库及 Amazon VOD。测试使用 [1.2.5 beta1 的源码快照](https://github.com/Sandmann79/xbmc/tree/591d265c0f49ab5d14404e5e5687e37e8d1f30b1/plugin.video.amazon-test)。插件库里的稳定版可能不同。需要复现该版本时，从对应提交取出整个 `plugin.video.amazon-test` 文件夹，把它作为 ZIP 唯一顶层目录，在 Kodi 的 Install from zip file 中选择这个包。安装第三方插件前请审查来源。
 4. 让 Kodi 解析 [插件声明的依赖](https://github.com/Sandmann79/xbmc/blob/591d265c0f49ab5d14404e5e5687e37e8d1f30b1/plugin.video.amazon-test/addon.xml)，包括 BeautifulSoup4、MechanicalSoup、PyXBMCt、InputStream Helper、Requests、PyAutoGUI 和 AmazonCaptcha。下游还可能用到 Pillow、six 和 SoupSieve。不要在 Mac 的系统 Python 里安装这些模块来替代电视端依赖。
-5. 在 Amazon VOD 设置中选择 Android 数据源，使用 InputStream 播放。在 Connection 中登录，优先用浏览器在 Amazon 官方域名完成验证。先在 Kodi 内搜索并试播一集，再部署 US View。插件登录回调链接可能包含一次性授权码，不要分享或提交到 issue。
+5. 在 Amazon VOD 设置中选择 Android 数据源，使用 InputStream 播放。在 Connection 中登录，优先用浏览器在 Amazon 官方域名完成验证。先在 Kodi 内搜索并试播一集，再部署 AMZN View。插件登录回调链接可能包含一次性授权码，不要分享或提交到 issue。
 
 ## 遥控器与界面
 
-打开 US View 会自动唤起 Kodi。顶部用左右键选择首页、电影、电视剧、我的片单、搜索或字幕。按上、下切换栏目，左右选择节目，确定打开分季、分集或播放。选中节目后，大图区显示片名和可用简介。返回键逐级退出，停止播放后回到选片页面。
+打开 AMZN View 会自动唤起 Kodi。顶部用左右键选择首页、电影、电视剧、我的片单、搜索或字幕。按上、下切换栏目，左右选择节目，确定打开分季、分集或播放。选中节目后，大图区显示片名和可用简介。返回键逐级退出，停止播放后回到选片页面。
 
-同一季内有连续编号的下一集时，片尾最后 85 秒内会提示一次。选择 Play next 可立即切换，10 秒不选则继续观看。正常结束后返回列表并选中下一集。若片尾进度连续 25 秒停滞且未暂停，服务会尝试结束播放。Kodi 进程崩溃时可能需要手动重新打开 US View。
+同一季内有连续编号的下一集时，片尾最后 85 秒内会提示一次。选择 Play next 可立即切换，10 秒不选则继续观看。正常结束后返回列表并选中下一集。若片尾进度连续 25 秒停滞且未暂停，服务会尝试结束播放。Kodi 进程崩溃时可能需要手动重新打开 AMZN View。
 
-2.2 需要同时更新电视客户端和 service.usview。播放前，服务会尝试在 Kodi 前台显示 US View 加载页，等全屏视频窗口打开再关闭。登录、续播或错误提示仍需在 Kodi 中处理。若超过 50 秒仍未进入全屏，遮罩会自行关闭。冷启动和系统切换过程中仍可能短暂显示 Kodi。
+2.3 需要同时更新电视客户端和 service.usview。播放前，服务会尝试在 Kodi 前台显示 AMZN View 加载页，等全屏视频窗口打开再关闭。登录、续播或错误提示仍需在 Kodi 中处理。若超过 50 秒仍未进入全屏，遮罩会自行关闭。冷启动和系统切换过程中仍可能短暂显示 Kodi。
 
 默认优先普通话，其次为中文音轨（排除标明粤语的音轨），再选英语原声。字幕独立选择，优先简体中文，其次英文 CC 和普通英文。升级到 2.2 后首次使用会重设为简中优先。全屏播放时关闭控制栏后按方向上，在英文、简体中文和关闭字幕之间循环。缺失的语言会跳过。播放时切换只影响本次观看，顶部按钮保存下次的字幕偏好。字幕字体由 Kodi 管理。
 
@@ -79,7 +79,7 @@ adb disconnect "$TV"
 
 **部署脚本会停止并重启 Kodi，中断当前播放。** 它需要 ADB 能写入默认 Kodi 目录 `/sdcard/Android/data/org.xbmc.kodi/files/.kodi`。部分新版 Android 会限制访问，遇到拒绝时请停止部署。首次构建产生 local/key，APK 和服务必须使用同一份。重新生成后需要同时更新两端。
 
-- 验收时先关闭 Kodi，再打开 US View，确认海报出现、能进入剧集、播放、切换字幕和停止返回。
-- 若无法连接，在 Kodi 的 My add-ons → Services 中检查 US View 是否启用。启动较慢时临时按键可能未生效，可以手动启用。确认两端配对值一致，不要把配对值打印到日志。
+- 验收时先关闭 Kodi，再打开 AMZN View，确认海报出现、能进入剧集、播放、切换字幕和停止返回。
+- 若无法连接，在 Kodi 的 My add-ons → Services 中检查 AMZN View 是否启用。启动较慢时临时按键可能未生效，可以手动启用。确认两端配对值一致，不要把配对值打印到日志。
 - 如果 Kodi 重启后旧的节目卡片打不开，重新搜索以获取新的会话 ID。若直接在 Kodi 中也无法播放，请先检查账号授权、数据源和 InputStream Adaptive。
-- 卸载前停止播放，在 Kodi 中停用 US View 服务，移除该插件和 Android 客户端。异常退出若遗留快捷键，可清理 Kodi 用户目录下的 keymaps/usview_cc.xml 并重启 Kodi。
+- 卸载前停止播放，在 Kodi 中停用 AMZN View 服务，移除该插件和 Android 客户端。异常退出若遗留快捷键，可清理 Kodi 用户目录下的 keymaps/usview_cc.xml 并重启 Kodi。

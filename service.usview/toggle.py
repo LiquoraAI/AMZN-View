@@ -13,4 +13,4 @@ if choices:
     i=next((i for i,x in enumerate(choices) if x[0]==current),-1)
     idx,name=choices[(i+1)%len(choices)]
     rpc('SetSubtitle',subtitle=idx,enable=idx!='off')
-    xbmcgui.Dialog().notification('US View',name,time=1400,sound=False)
+    xbmcgui.Dialog().notification('AMZN View',name,time=1400,sound=False)

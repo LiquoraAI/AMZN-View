@@ -1,4 +1,4 @@
-<addon id="service.usview" name="US View" version="2.2.0" provider-name="Local">
+<addon id="service.usview" name="AMZN View" version="2.3.0" provider-name="Local">
 <requires><import addon="xbmc.python" version="3.0.0"/></requires>
 <extension point="xbmc.service" library="service.py" start="startup"/>
-<extension point="xbmc.addon.metadata"><summary lang="en_GB">Local US View TV companion</summary><platform>all</platform></extension></addon>
+<extension point="xbmc.addon.metadata"><summary lang="en_GB">Local AMZN View TV companion</summary><platform>all</platform></extension></addon>

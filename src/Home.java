@@ -443,7 +443,7 @@ public class Home extends Activity {
    }
    void header(){
      fade(0,0,1280,110,true,0xee040911,0x00040911);
-     text("US",46,51,29,TEXT,true,56);text("view",90,51,29,BLUE,true,98);
+     text("AMZN",40,51,27,TEXT,true,87);text("View",128,51,27,BLUE,true,83);
      int[] x={230,329,428,545,677,1035},w={85,85,103,121,87,195};
      for(int i=0;i<nav.length;i++){
        boolean f=menu==i;
