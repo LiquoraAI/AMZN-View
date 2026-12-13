@@ -1,6 +1,14 @@
 # US View 1.0
 
+[**在 Android 电视上试用**](#先在电视上准备-kodi)　·　[反馈问题](https://github.com/LiquoraAI/US-View/issues/new)
+
 面向电视遥控器的 Prime Video 选片界面，包名为 `tv.local.usview`。Android 客户端负责海报、搜索和选集，同一台电视上的 Kodi 负责登录和播放。独立开发，与 Amazon 和 Kodi 项目无隶属关系。需要本人有权使用的账号及相应地区的观看权限。仓库不含节目、账号、授权数据或 DRM 组件。
+
+![US View 搜索结果，遥控器焦点停在 Clarkson’s Farm](docs/screenshots/home.png)
+
+选中剧集后，用左右键浏览每一集的简介，按确定键播放。
+
+![US View 第一季选集页与字幕偏好](docs/screenshots/episodes.png)
 
 ## 先在电视上准备 Kodi
 
