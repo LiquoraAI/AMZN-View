@@ -18,6 +18,7 @@ public class Home extends Activity {
  final ExecutorService api=Executors.newSingleThreadExecutor(),pics=Executors.newFixedThreadPool(3);
  final ArrayDeque<Page> stack=new ArrayDeque<>();
  final String[] langs={"en","zh","off"},labels={"English CC","简体中文","关闭"};
+ Covers covers;
  int language;volatile int gen;float scale;String key;boolean busy;
  LinearLayout rail;TextView title,desc,tag,section,cc; ImageView hero;
  Page page; SharedPreferences prefs;
@@ -43,6 +44,7 @@ public class Home extends Activity {
  }
  public void onCreate(Bundle b){
     super.onCreate(b);
+    covers=new Covers(getCacheDir());
     scale=getResources().getDisplayMetrics().widthPixels/1280f;
     prefs=getSharedPreferences("prefs",0);language=prefs.getInt("language",0);
     try(BufferedReader r=new BufferedReader(new InputStreamReader(getAssets().open("key")))){key=r.readLine();}catch(Exception e){finish();return;}
@@ -51,9 +53,10 @@ public class Home extends Activity {
     View shade=new View(this);shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{BG,0xbf07121e,0x0007121e}));put(root,shade,432,0,585,548);
     shade=new View(this);shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,new int[]{BG,0x0007121e}));put(root,shade,432,285,848,265);
     put(root,text("▶  US VIEW",27,MINT,true),52,26,205,50);
-    put(root,button("首页",()->load("home","","精选",true)),267,30,96,43);
+    put(root,button("首页",this::front),267,30,96,43);
     put(root,button("搜索",this::search),375,30,96,43);
-    put(root,button("农场",this::farm),483,30,96,43);
+    put(root,button("继续观看",()->load("continue","","继续观看",true)),483,30,126,43);
+    put(root,button("分类",()->load("home","","分类",true)),621,30,96,43);
     cc=button("字幕   "+labels[language],()->{
        language=(language+1)%3;prefs.edit().putInt("language",language).apply();cc.setText("字幕   "+labels[language]);
     });put(root,cc,1020,30,207,43);
@@ -63,9 +66,35 @@ public class Home extends Activity {
     put(root,section=text("",21,WHITE,true),54,424,1160,40);
     HorizontalScrollView scroll=new HorizontalScrollView(this);scroll.setHorizontalScrollBarEnabled(false);scroll.setFocusable(false);
     rail=new LinearLayout(this);rail.setPadding(d(46),0,d(46),0);scroll.addView(rail);put(root,scroll,0,475,1280,220);
-    setContentView(root);farm();
+    setContentView(root);front();
  }
- void farm(){load("search","Clarkson's Farm","Clarkson’s Farm",true);}
+ void front(){load("popular","","热门影片",true);}
+ JSONObject named(JSONArray rows,String pattern)throws Exception{
+   for(int i=0;i<rows.length();i++){
+     JSONObject v=rows.getJSONObject(i);
+     if(clean(v.optString("title")).toLowerCase(Locale.ROOT).matches(pattern))return v;
+   }
+   throw new IOException();
+ }
+ JSONArray curated(String op)throws Exception{
+   JSONArray roots=call(new JSONObject().put("op","home")).getJSONArray("items");
+   JSONArray landing=listing(named(roots,"home|首页").getString("id"));
+   String pattern=op.equals("continue")?"continue watching.*|继续观看.*":"popular now.*|热门推荐.*|时下热门.*";
+   return listing(named(landing,pattern).getString("id"));
+ }
+ // Only retain presentation fields. Kodi item handles are session-specific.
+ void snapshot(JSONArray a){
+   try{
+     JSONArray rows=new JSONArray();
+     for(int i=0;i<Math.min(50,a.length());i++){
+       JSONObject copy=new JSONObject();
+       for(String k:new String[]{"title","image","plot","folder"})copy.put(k,a.getJSONObject(i).opt(k));
+       rows.put(copy);
+     }
+     prefs.edit().putString("front",rows.toString()).apply();
+   }catch(Exception ignored){}
+ }
+
  void search(){
     EditText input=new EditText(this);input.setSingleLine();input.setHint("输入英文片名");input.setText(prefs.getString("query",""));input.selectAll();
     AlertDialog dialog=new AlertDialog.Builder(this).setTitle("搜索 Prime Video").setView(input).setPositiveButton("搜索",(a,b)->{
@@ -94,9 +123,29 @@ public class Home extends Activity {
      call(new JSONObject().put("op","return"));return;}
    throw new IOException();
  }
+ Runnable afterRefresh;
+ boolean refreshing;
+ void finishRefresh(){
+   refreshing=false;Runnable action=afterRefresh;afterRefresh=null;
+   if(action!=null)rail.post(action);
+ }
  void load(String op,String arg,String label,boolean reset){
-   if(busy)return;
-   busy=true;section.setText("正在载入   /   "+label);
+   if(busy){
+     if(refreshing&&reset){
+        afterRefresh=()->load(op,arg,label,true);
+        section.setText("准备打开   /   "+label);
+     }
+     return;
+   }
+   busy=true;
+   boolean popular=op.equals("popular");
+   boolean cached=popular&&page==null&&prefs.contains("front");
+   refreshing=cached;
+   if(cached)try{
+     JSONArray old=new JSONArray(prefs.getString("front","[]"));
+     if(old.length()>0)show(new Page(label,old));
+   }catch(JSONException ignored){}
+   section.setText("正在载入   /   "+label);
    if(page==null){tag.setText("PRIME VIDEO    /    KODI");title.setText("US View");desc.setText("正在连接本机片库…");}
    api.execute(()->{
      try{
@@ -106,10 +155,29 @@ public class Home extends Activity {
          runOnUiThread(this::kodi);Thread.sleep(850);call(data);
          runOnUiThread(()->{busy=false;section.setText(page.label);});return;
        }
-       JSONArray a=op.equals("list")?listing(arg):call(data).optJSONArray("items");
+       JSONArray a=(popular||op.equals("continue"))?curated(op):op.equals("list")?listing(arg):call(data).optJSONArray("items");
        if(a==null||a.length()==0)throw new IOException();
-       runOnUiThread(()->{busy=false;if(reset)stack.clear();else if(page!=null)stack.push(page);show(new Page(label,a));});
-     }catch(Exception e){android.util.Log.w("USView",e.getClass().getSimpleName());runOnUiThread(()->{busy=false;section.setText("未取得内容，请重新搜索或选择首页");if(page==null)desc.setText("请检查 Kodi 的 Amazon VOD 登录和网络连接。");});}
+       if(popular)snapshot(a);
+       runOnUiThread(()->{
+         if(isDestroyed())return;
+         busy=false;Page next=new Page(label,a);
+         if(cached&&page!=null)next.pos=Math.min(page.pos,a.length()-1);
+         if(reset)stack.clear();else if(page!=null)stack.push(page);
+         boolean same=cached&&page!=null&&page.rows.length()==a.length();
+         if(same)for(int i=0;i<a.length();i++){
+           JSONObject old=page.rows.optJSONObject(i),fresh=a.optJSONObject(i);
+           if(!old.optString("title").equals(fresh.optString("title"))||
+              !old.optString("image").equals(fresh.optString("image"))||
+              !old.optString("plot").equals(fresh.optString("plot"))||
+              old.optBoolean("folder")!=fresh.optBoolean("folder")){same=false;break;}
+         }
+         if(same){
+           for(int i=0;i<a.length();i++)try{page.rows.getJSONObject(i).put("id",a.getJSONObject(i).getString("id"));}catch(JSONException ignored){}
+           section.setText(label+"     "+(page.pos+1)+" / "+a.length());
+         }else show(next);
+         finishRefresh();
+       });
+     }catch(Exception e){android.util.Log.w("USView",e.getClass().getSimpleName());runOnUiThread(()->{busy=false;finishRefresh();section.setText(op.equals("continue")?"暂无可用的继续观看列表":"未取得内容，请重新搜索或选择首页");if(page==null)desc.setText("请检查 Kodi 的 Amazon VOD 登录和网络连接。");});}
    });
  }
  String clean(String s){return s.replaceAll("\\[/?(COLOR[^\\]]*|B|I)\\]","").trim();}
@@ -126,46 +194,54 @@ public class Home extends Activity {
    return a;
  }
  final Bitmap[] tiles=new Bitmap[10];
- final android.util.LruCache<String,Bitmap> images=new android.util.LruCache<String,Bitmap>(12288){
-   protected int sizeOf(String url,Bitmap b){return b.getByteCount()/1024+1;}
- };
+ final ExecutorService warmer=Executors.newSingleThreadExecutor();
+ void display(Bitmap b,ImageView art,View card,int g){
+    runOnUiThread(()->{if(gen==g){art.setImageBitmap(b);if(card.isFocused())hero.setImageBitmap(b);}});
+ }
  void image(String url,ImageView art,View card,int g){
     pics.execute(()->{if(g!=gen)return;try{
-       Bitmap b=images.get(url);
-       if(b==null){
-          URL u=new URL(url);String host=u.getHost();
-          if(!"https".equals(u.getProtocol())||(!host.endsWith(".media-amazon.com")&&!host.endsWith(".ssl-images-amazon.com")))return;
-          URLConnection c=u.openConnection();c.setReadTimeout(9000);c.setConnectTimeout(6000);
-          BitmapFactory.Options opt=new BitmapFactory.Options();opt.inPreferredConfig=Bitmap.Config.RGB_565;
-          try(InputStream in=c.getInputStream()){b=BitmapFactory.decodeStream(in,null,opt);}
-          if(b==null)throw new IOException();
-          if(b.getWidth()>850)b=Bitmap.createScaledBitmap(b,850,Math.max(1,b.getHeight()*850/b.getWidth()),true);
-          images.put(url,b);
-       }
-       Bitmap result=b;
-       runOnUiThread(()->{if(gen==g){art.setImageBitmap(result);if(card.isFocused())hero.setImageBitmap(result);}});
+       Bitmap old=covers.disk(url);if(old!=null)display(old,art,card,g);
+       Bitmap b=covers.fetch(url);if(b==null)throw new IOException();
+       if(b!=old)display(b,art,card,g);
     }catch(Exception ignored){runOnUiThread(()->{if(g==gen)art.setTag(url);});}});
  }
- void preview(JSONObject item,ImageView art,View card,int g){
-   card.postDelayed(()->{
-     if(g!=gen||busy||!card.isFocused()||item.has("preview"))return;
-     api.execute(()->{try{
-       if(g!=gen)return;
-       JSONArray a=listing(item.getString("id"));
-       if(a==null||g!=gen)return;
-       for(int j=0;j<a.length();j++){
-         JSONObject pick=a.getJSONObject(j);
-         String url=pick.optString("image");if(!url.startsWith("https://"))continue;
-         String info="精选   ·   "+clean(pick.optString("title"));
-         runOnUiThread(()->{if(g!=gen)return;try{
-            item.put("preview",url).put("summary",info);
-            if(card.isFocused())desc.setText(info);
-            image(url,art,card,g);
-         }catch(JSONException ignored){}});
-         break;
-       }
-     }catch(Exception ignored){}});
-   },850);
+ // One low-priority job at a time so navigating does not queue behind a whole rail.
+ String coverKey(Page p,JSONObject item){return "art/"+p.label+"/"+item.optString("title");}
+ void warm(Page p,int n,int g){
+    if(g!=gen||n>=p.rows.length())return;
+    if(busy||!hasWindowFocus()){rail.postDelayed(()->warm(p,n,g),1200);return;}
+    JSONObject item=p.rows.optJSONObject(n);
+    String url=item.optString("image");
+    Runnable next=()->rail.postDelayed(()->warm(p,n+1,g),500);
+    if(url.startsWith("https://")){
+       if(Math.abs(n-p.pos)<=5){next.run();return;}
+       warmer.execute(()->{try{if(g==gen)covers.fetch(url);}catch(Exception ignored){}finally{next.run();}});
+       return;
+    }
+    if(!item.optBoolean("folder")||!item.has("id")||item.optString("title").contains("Continue to Page")){next.run();return;}
+    api.execute(()->{
+      try{
+        if(g!=gen)return;
+        JSONArray a=listing(item.getString("id"));
+        if(a==null)return;
+        for(int j=0;j<a.length();j++){
+          JSONObject pick=a.getJSONObject(j);
+          String pic=pick.optString("image");
+          if(!pic.startsWith("https://"))continue;
+          String info="精选   ·   "+clean(pick.optString("title"));
+          runOnUiThread(()->{
+             if(g!=gen)return;
+             String key=coverKey(p,item);
+             prefs.edit().putString(key,pic).putString(key+"/info",info).apply();
+             LinearLayout card=(LinearLayout)rail.getChildAt(n);
+             if(card.isFocused())desc.setText(info);
+             ImageView art=(ImageView)card.getChildAt(0);
+             art.setTag(null);image(pic,art,card,g);
+          });
+          break;
+        }
+      }catch(Exception ignored){}finally{next.run();}
+    });
  }
  void show(Page p){
     page=p;int g=++gen;rail.removeAllViews();
@@ -180,7 +256,9 @@ public class Home extends Activity {
        if(tiles[kind]==null)tiles[kind]=Art.tile(kind);
        art.setImageBitmap(tiles[kind]);
        card.addView(art,d(270),d(152));card.addView(caption,d(270),d(41));
-       String url=item.optString("preview",item.optString("image"));
+       String key=coverKey(p,item);
+       String url=item.optString("image");
+       if(!url.startsWith("https://"))url=prefs.getString(key,"");
        boolean empty=!url.startsWith("https://");
        if(!empty)art.setTag(url);
        card.setOnFocusChangeListener((v,f)->{
@@ -195,17 +273,35 @@ public class Home extends Activity {
              }
              p.pos=index;title.setText(name);String info=clean(item.optString("plot"));
              if(info.isEmpty()&&folder)info=stack.isEmpty()?"按确定键进入分类，浏览片库。":"按确定键查看节目列表。";
-             desc.setText(item.optString("summary",info));
-             if(empty&&folder&&!stack.isEmpty())preview(item,art,card,g);
+             desc.setText(prefs.getString(key+"/info",info));
+
              hero.setImageDrawable(art.getDrawable());
              tag.setText(folder?"PRIME VIDEO    /    浏览   ›":"▶   确认播放     ·     按上键切换字幕");
              if(!busy)section.setText(p.label+"     "+(index+1)+" / "+p.rows.length());}
        });
-       card.setOnClickListener(v->load(folder?"list":"play",item.optString("id"),name,false));
+       card.setOnClickListener(v->{
+          if(!item.has("id")){
+             if(refreshing){
+               section.setText("正在核对节目   /   "+name);
+               afterRefresh=()->{
+                  if(page==null)return;
+                  for(int j=0;j<page.rows.length();j++){
+                     JSONObject current=page.rows.optJSONObject(j);
+                     if(current.has("id")&&current.optString("title").equals(item.optString("title"))&&current.optBoolean("folder")==folder){
+                        load(folder?"list":"play",current.optString("id"),name,false);return;
+                     }
+                  }
+                  section.setText("节目单已变化，请重新选择");
+               };
+             }else if(!busy)front();
+             return;
+          }
+          load(folder?"list":"play",item.optString("id"),name,false);
+       });
        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(d(282),d(204));lp.rightMargin=d(15);rail.addView(card,lp);
     }
-    rail.post(()->{if(g==gen)rail.getChildAt(p.pos).requestFocus();});
+    rail.post(()->{if(g==gen){rail.getChildAt(p.pos).requestFocus();rail.postDelayed(()->warm(p,0,g),750);}});
  }
- public void onBackPressed(){if(busy){Toast.makeText(this,"请稍候，正在载入",0).show();return;}if(!stack.isEmpty())show(stack.pop());else finish();}
- protected void onDestroy(){gen++;api.shutdownNow();pics.shutdownNow();super.onDestroy();}
+ public void onBackPressed(){if(refreshing){if(afterRefresh!=null){afterRefresh=null;section.setText("正在刷新首页");}else finish();return;}if(busy){Toast.makeText(this,"请稍候，正在载入",0).show();return;}if(!stack.isEmpty())show(stack.pop());else finish();}
+ protected void onDestroy(){gen++;warmer.shutdownNow();api.shutdownNow();pics.shutdownNow();super.onDestroy();}
 }
