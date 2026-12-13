@@ -1,1 +1,13 @@
-<keymap><fullscreenvideo><keyboard><up>RunScript(special://home/addons/service.usview/toggle.py)</up></keyboard></fullscreenvideo></keymap>
+<keymap>
+  <fullscreenvideo>
+    <keyboard>
+      <up>RunScript(special://home/addons/service.usview/toggle.py)</up>
+      <backspace>Stop</backspace>
+      <escape>Stop</escape>
+      <browser_back>Stop</browser_back>
+    </keyboard>
+    <remote>
+      <back>Stop</back>
+    </remote>
+  </fullscreenvideo>
+</keymap>
