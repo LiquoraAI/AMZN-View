@@ -82,7 +82,7 @@ public class Home extends Activity {
  static String group(String s){
    switch(s.toLowerCase(Locale.ROOT)){
     case "popular now":return "热门推荐";
-    case "continue watching":return "继续观看";
+    case "continue watching":return "Amazon · 最近观看";
     case "featured originals and exclusives":return "原创与独家";
     case "recommended for you":return "为你推荐";
     case "most-popular movies":return "热门电影";
@@ -140,6 +140,28 @@ public class Home extends Activity {
    r.cache=(t==0&&label.equals("热门推荐"))?"front":"rows2/"+t+"/"+label;
    restore(r);return r;
  }
+ String timeAt(int seconds){
+    return String.format(Locale.ROOT,"%02d:%02d:%02d",seconds/3600,(seconds/60)%60,seconds%60);
+ }
+ void recentRows(Screen target,JSONArray cards){
+    Row old=target.current();
+    target.rows.removeIf(x->x.label.equals("继续观看")&&x.id==null);
+    if(cards.length()>0){
+       Row r=new Row("继续观看",null);r.data=cards;r.done=true;
+       target.rows.add(0,r);
+    }
+    target.index=Math.max(0,target.rows.indexOf(old));
+ }
+ void refreshRecent(){
+   Screen front=history.isEmpty()?screen:history.peekLast();
+   if(tab!=0||front==null)return;
+   api.execute(()->{
+     try{
+       JSONArray cards=request("recent","");
+       ui.post(()->{if(!closed){recentRows(front,cards);update();}});
+     }catch(Exception ignored){}
+   });
+ }
  void openTab(int t){
    if(t==4){search();return;}
    if(t==5){language=(language+1)%3;prefs.edit().putInt("subtitleV2",language).apply();stage.invalidate();return;}
@@ -154,6 +176,10 @@ public class Home extends Activity {
      if(token!=epoch)return;
      try{
        ready();
+       JSONArray cards=t==0?request("recent",""):new JSONArray();
+       if(cards.length()>0)ui.post(()->{
+         if(!closed&&token==epoch){recentRows(screen,cards);screen.index=0;loading=false;update();}
+       });
        JSONArray root=request("home","");
        JSONArray a=t==3?root:request("list",find(root,new String[]{"home|首页","movies|电影","tv shows|电视剧"}[t]).getString("id"));
        ArrayList<Row> all=new ArrayList<>();
@@ -174,6 +200,7 @@ public class Home extends Activity {
           }
           ArrayList<String> names=new ArrayList<>();for(Row r:all)names.add(r.label);
           prefs.edit().putString("labels"+t,TextUtils.join("\n",names)).apply();
+          if(cards.length()>0){recentRows(screen,cards);if(prev==null||prev.label.equals("继续观看")){screen.index=0;screen.current().pos=prev==null?0:Math.min(prev.pos,cards.length()-1);}}
           loading=false;status="";update();
        });
      }catch(Exception ex){fail(token);}
@@ -255,6 +282,7 @@ public class Home extends Activity {
        checking=false;
        if(closed||token!=epoch||state.isEmpty())return;
        launched="";
+       refreshRecent();
        Row r=screen.current();
        if(r==null||r.selected()==null||!id.equals(r.selected().optString("id")))return;
        JSONObject n=upcoming();
@@ -270,6 +298,38 @@ public class Home extends Activity {
  String pendingChoice="";
  void query(String q){enter("search",q,"搜索 · "+q);}
  void enter(String op,String id,String label){
+    if(!op.equals("play")){launch(op,id,label,-1);return;}
+    int token=++epoch;working=false;loading=true;status="正在读取进度";stage.invalidate();
+    Row source=screen.current();
+    boolean recent=source!=null&&source.label.equals("继续观看")&&source.id==null;
+    api.execute(()->{
+      try{
+        ready();
+        int pos=call(new JSONObject().put("op","point").put("id",id)).optInt("pos");
+        JSONArray episodes=recent?request("siblings",id):new JSONArray();
+        ui.post(()->{
+          if(closed||token!=epoch)return;
+          loading=false;status="";stage.invalidate();
+          if(pos<5){launch(op,id,label,-1);return;}
+          String[] choices=episodes.length()>0?
+            new String[]{"继续观看   "+timeAt(pos),"从头播放","查看本季全部剧集"}:
+            new String[]{"继续观看   "+timeAt(pos),"从头播放"};
+          new AlertDialog.Builder(this).setTitle(label).setItems(choices,(dlg,which)->{
+            if(token!=epoch||closed)return;
+            for(int j=0;j<episodes.length();j++){
+              JSONObject x=episodes.optJSONObject(j);
+              if(!id.equals(x.optString("id")))continue;
+              history.push(screen);screen=new Screen();screen.series=x.optString("series");screen.parent=x.optString("season");
+              Row r=new Row(screen.series+"   /   "+screen.parent,null);
+              r.data=episodes;r.done=true;r.pos=j;screen.rows.add(r);menu=-1;update();break;
+            }
+            if(which!=2)launch(op,id,label,which==0?pos:0);
+          }).show();
+        });
+      }catch(Exception e){fail(token);}
+    });
+ }
+ void launch(String op,String id,String label,int start){
     int token=++epoch;working=false;loading=true;status="正在打开  "+label;
     Screen parent=screen;
     boolean play=op.equals("play");opening=play;launched="";stage.invalidate();
@@ -285,11 +345,12 @@ public class Home extends Activity {
          runOnUiThread(this::kodi);
          // Android TV needs Kodi's foreground video surface before Player.Open.
          Thread.sleep(1150);
-         call(new JSONObject().put("op","play").put("id",id).put("next",next).put("lang",langs[language]));
+         call(new JSONObject().put("op","play").put("id",id).put("next",next).put("start",start<0?null:Integer.valueOf(start)).put("lang",langs[language]));
          ui.post(()->{if(token==epoch&&!closed){loading=false;opening=false;launched=id;status="";stage.invalidate();checkReturn();}});
          return;
        }
-       JSONArray a=request(op,id);
+       JSONArray a=op.equals("list")&&label.matches("(?i)Season [0-9]+.*")?
+         call(new JSONObject().put("op",op).put("id",id).put("series",parent.series).put("season",label)).getJSONArray("items"):request(op,id);
        ui.post(()->{
          if(token!=epoch||closed)return;
          loading=false;status="";
@@ -471,6 +532,11 @@ public class Home extends Activity {
          int k=Art.kind(name(o),i);if(tiles[k]==null)tiles[k]=Art.tile(k);b=tiles[k];
        }
        photo(b,x,y+16,224,126,8);
+       if(o.optInt("resume")>0){
+         box(x+5,y+110,87,26,5,0xdc061122);
+         text(timeAt(o.optInt("resume")),x+11,y+129,15,TEXT,true,80);
+         if(o.optInt("duration")>0)box(x,y+138,224*Math.min(1f,o.optInt("resume")/(float)o.optInt("duration")),4,2,BLUE);
+       }
        String s=name(o);
        if(s.matches("(?i)Season [0-9]+.*")&&!screen.series.isEmpty())s=s+" · "+screen.series;
        block(s,x+1,y+151,224,16,2,focus?TEXT:SUB,focus);
@@ -496,7 +562,7 @@ public class Home extends Activity {
        block(clean(o.optString("plot")).replaceAll("\\s+"," "),50,225,535,17,3,SUB,false);
        boolean folder=o.optBoolean("folder");
        box(50,302,140,40,21,menu<0?TEXT:0xff283546);
-       text(folder?"查看详情   ›":"▶   立即播放",73,329,17,menu<0?BG:TEXT,true,113);
+       text(folder?"查看详情   ›":o.optInt("resume")>0?"▶   继续观看":"▶   立即播放",73,329,17,menu<0?BG:TEXT,true,113);
        text(status.isEmpty()?"CC    "+labels[language]:status,211,328,16,SUB,false,580);
      }else{
        text(status.isEmpty()?"正在加载节目…":status,50,214,26,SUB,true,1000);

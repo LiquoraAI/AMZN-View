@@ -1,4 +1,4 @@
-import sqlite3, hashlib
+import sqlite3, hashlib, bookmarks, re
 from ending import Ending
 from seeking import SeekControl
 import xbmcgui
@@ -63,6 +63,11 @@ os.makedirs(store,exist_ok=True)
 db=sqlite3.connect(os.path.join(store,'catalog.db'))
 db.execute('CREATE TABLE IF NOT EXISTS catalog (id TEXT PRIMARY KEY, path TEXT, folder INTEGER, stamp INTEGER)')
 db.execute('CREATE TABLE IF NOT EXISTS handoff (slot INTEGER PRIMARY KEY, item TEXT, state TEXT, stamp INTEGER)')
+bookmarks.setup(db)
+bookmarks.legacy(db,xbmcvfs.translatePath('special://profile/addon_data/plugin.video.amazon-test/videoCache.db'))
+position=duration=last_write=0
+target=None
+dialog_handled=False
 def remember(state):
     with db:
         db.execute('INSERT OR REPLACE INTO handoff VALUES(1,?,?,?)',(current,state,int(time.time())))
@@ -84,13 +89,21 @@ def finish():
     pending=0
     hide()
     mapping(False)
+    bookmarks.save(db,current,position,duration,result in ('next','ended') or ending.near)
     remember(result or ('ended' if ending.near else 'stopped'))
     current=''
     xbmc.executebuiltin('StartAndroidActivity(tv.local.usview)')
 
 def poll():
-    global pending,active,result
+    global pending,active,result,position,duration,last_write,target,dialog_handled
     now=time.monotonic()
+    if pending and not active and target is not None and not dialog_handled and xbmc.getCondVisibility('Window.IsActive(contextmenu)'):
+        # Only accept the resume entry if the focused option contains a timestamp.
+        label=xbmc.getInfoLabel('System.CurrentControl')
+        if re.search(r'\d+:\d\d:\d\d',label):
+            dialog_handled=True
+            if not target:rpc('Input.Down')
+            rpc('Input.Select')
     if curtain and (now>until or
                     (player.isPlayingVideo() and xbmc.getCondVisibility('Window.IsActive(fullscreenvideo)')) or any(
         xbmc.getCondVisibility('Window.IsActive('+name+')') for name in
@@ -107,6 +120,19 @@ def poll():
         if not active:
             active=True
             mapping(True)
+        pos,total=player.getTime(),player.getTotalTime()
+        if total>0 and pos>=0:
+            if target is not None:
+                if not player.isPlayingVideo() or not xbmc.getCondVisibility('Window.IsActive(fullscreenvideo)'):return
+                if abs(pos-target)>3:
+                    player.seekTime(min(target,max(0,total-2)))
+                    target=None
+                    return
+                target=None
+            position,duration=pos,total
+            if now-last_write>=5 and position>=5:
+                bookmarks.save(db,current,position,duration)
+                last_write=now
         seek.poll(xbmcgui.Window(10000),player,now)
         if pending and select_audio() and choose(lang):
             pending=0
@@ -127,8 +153,13 @@ def poll():
         finish()
 
 def request(data):
-    global pending,lang,current,next_title,ending,result
+    global pending,lang,current,next_title,ending,result,position,duration,last_write,target,dialog_handled
     op=data['op']
+    if op=='recent':return dict(items=bookmarks.recent(db))
+    if op=='siblings':return dict(items=bookmarks.siblings(db,data['id']))
+    if op=='point':
+        row=db.execute('SELECT pos FROM points WHERE id=?',(data['id'],)).fetchone()
+        return dict(pos=row[0] if row else 0)
     if op=='outcome':
         row=db.execute('SELECT item,state,stamp FROM handoff WHERE slot=1').fetchone()
         if row and row[0]==data.get('id') and time.time()-row[2]<7200 and not active and not pending:
@@ -153,6 +184,9 @@ def request(data):
         if op=='play' and not folder:
             if active or pending:raise ValueError('busy')
             current=data['id']
+            position=duration=last_write=0
+            target=max(0,int(data['start'])) if 'start' in data else None
+            dialog_handled=False
             next_title=data.get('next','')[:140]
             ending=Ending()
             result=''
@@ -175,7 +209,8 @@ def request(data):
         img=art.get('thumb') or art.get('poster') or it.get('thumbnail','') or art.get('fanart','')
         if img.startswith('image://'):img=url.unquote(img[8:].rstrip('/'))
         out.append(dict(id=k,title=it['label'],folder=folder,plot=it.get('plot',''),image=img,duration=it.get('duration',0)))
-    db.execute('DELETE FROM catalog WHERE stamp < ?', (int(time.time())-30*86400,))
+    bookmarks.index(db,out,data.get('id',''),data.get('series','')[:180],data.get('season','')[:100])
+    db.execute('DELETE FROM catalog WHERE id NOT IN (SELECT id FROM points WHERE pos>=5) AND stamp < ?', (int(time.time())-30*86400,))
     db.commit()
     return dict(items=out)
 class Handler(BaseHTTPRequestHandler):
