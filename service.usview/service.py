@@ -1,5 +1,6 @@
 import sqlite3, hashlib
 from ending import Ending
+from seeking import SeekControl
 import xbmcgui
 import xbmc, os, json, secrets, threading, time, urllib.parse as url
 from http.server import HTTPServer,BaseHTTPRequestHandler
@@ -21,7 +22,11 @@ def choose(lang):
     rpc('Player.SetSubtitle',playerid=1,subtitle=sel,enable=sel!='off')
     return True
 import xbmcvfs, shutil
+seek=SeekControl()
 def mapping(enable):
+    global seek
+    seek=SeekControl()
+    xbmcgui.Window(10000).clearProperty('AMZNSeek')
     target=xbmcvfs.translatePath('special://profile/keymaps/usview_cc.xml')
     if enable:shutil.copyfile(os.path.join(os.path.dirname(__file__),'keys.xml'),target)
     elif os.path.exists(target):os.remove(target)
@@ -102,6 +107,7 @@ def poll():
         if not active:
             active=True
             mapping(True)
+        seek.poll(xbmcgui.Window(10000),player,now)
         if pending and select_audio() and choose(lang):
             pending=0
         was_near=ending.near
@@ -192,6 +198,7 @@ class Server(HTTPServer):allow_reuse_address=True
 with Server(('127.0.0.1',38476),Handler) as srv:
     srv.timeout=.4
     while not mon.waitForAbort(.025):
+        srv.timeout=.1 if active else .4
         srv.handle_request()
         try:poll()
         except Exception as e:xbmc.log('USView poll '+type(e).__name__,xbmc.LOGWARNING)

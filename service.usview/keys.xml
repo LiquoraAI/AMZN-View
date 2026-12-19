@@ -1,12 +1,16 @@
 <keymap>
   <fullscreenvideo>
     <keyboard>
+      <left>SetProperty(AMZNSeek,left,10000)</left>
+      <right>SetProperty(AMZNSeek,right,10000)</right>
       <up>RunScript(special://home/addons/service.usview/toggle.py)</up>
       <backspace>Stop</backspace>
       <escape>Stop</escape>
       <browser_back>Stop</browser_back>
     </keyboard>
     <remote>
+      <left>SetProperty(AMZNSeek,left,10000)</left>
+      <right>SetProperty(AMZNSeek,right,10000)</right>
       <back>Stop</back>
     </remote>
   </fullscreenvideo>
